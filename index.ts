@@ -21,7 +21,29 @@ export const validationHandlers: ((evt: Event, succeeded: boolean) => void)[] = 
  */
 export const validators: ((element: IFormElement) => boolean)[] = [];
 
+function radioGroup(input: HTMLInputElement): HTMLInputElement[] {
+    if (!input.form || !input.name) {
+        return [input];
+    }
+    const group: HTMLInputElement[] = [];
+    for (let i = 0; i < input.form.elements.length; i++) {
+        const other = input.form.elements[i] as HTMLInputElement;
+        if (other.type === "radio" && other.name === input.name && !other.disabled) {
+            group.push(other);
+        }
+    }
+    return group;
+}
+
 function getElementValue(element: IFormElement): string {
+    if (element.type === "radio") {
+        for (const input of radioGroup(element as HTMLInputElement)) {
+            if (input.checked) {
+                return input.value;
+            }
+        }
+        return "";
+    }
     return element.value;
 }
 
@@ -203,10 +225,29 @@ function validateForm(form: HTMLFormElement): boolean {
         form.setAttribute("data-submitted", "true");
     }
 
+    const validatedRadios: HTMLInputElement[] = [];
     var inputs = form.querySelectorAll<HTMLInputElement>("input, textarea, select");
 
     [].forEach.call(inputs, function(input: HTMLInputElement) {
         if (input.type === "hidden") {
+            return;
+        }
+        if (input.type === "radio") {
+            if (input.disabled || validatedRadios.indexOf(input) !== -1) {
+                return;
+            }
+            const group = radioGroup(input);
+            let target = input;
+            for (const radio of group) {
+                validatedRadios.push(radio);
+                if (radio.hasAttribute("data-val-required")) {
+                    target = radio;
+                }
+                if (!submit) {
+                    radio.addEventListener("change", () => validateElement(target));
+                }
+            }
+            valid = validateElement(target) && valid;
             return;
         }
         if (!submit) {
